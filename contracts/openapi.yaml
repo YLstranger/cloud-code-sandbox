@@ -1,0 +1,378 @@
+openapi: 3.0.3
+info:
+  title: Cloud Code Sandbox
+  version: 1.0.0
+  description: 所有浏览器写请求必须带 X-Sandbox-Request 值 1 与精确的同源 Origin。任务只接受平台模板。内部接口仅允许受信节点访问。
+security:
+  - session: []
+paths:
+  /api/login:
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/logout:
+    post:
+      operationId: logout
+      responses:
+        '204': {description: No content}
+        default: {$ref: '#/components/responses/Error'}
+  /api/me:
+    get:
+      operationId: me
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/templates:
+    get:
+      operationId: templates
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Template'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/workspaces:
+    get:
+      operationId: workspaces
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Workspace'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createWorkspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewWorkspace'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/workspaces/{id}:
+    get:
+      operationId: getWorkspace
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: saveWorkspace
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SaveWorkspace'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteWorkspace
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: No content}
+        default: {$ref: '#/components/responses/Error'}
+  /api/workspaces/{id}/runs:
+    get:
+      operationId: listRuns
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Run'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: submit
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Submit'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Run'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/runs/{id}:
+    get:
+      operationId: getRun
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Run'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/runs/{id}/cancel:
+    post:
+      operationId: cancel
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Run'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/runs/{id}/retry:
+    post:
+      operationId: retry
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 128}}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Run'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/runs/{id}/events:
+    get:
+      operationId: events
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: after, in: query, schema: {type: integer, format: int64, minimum: 0}}
+        - {name: Last-Event-ID, in: header, schema: {type: string}}
+      responses:
+        '200':
+          description: SSE message，id 为 seq，data 为 RunEvent JSON
+          content:
+            text/event-stream:
+              schema: {$ref: '#/components/schemas/RunEvent'}
+        default: {$ref: '#/components/responses/Error'}
+  /internal/claim:
+    post:
+      operationId: claim
+      security: [{node: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ClaimRequest'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        '204': {description: No content}
+        default: {$ref: '#/components/responses/Error'}
+  /internal/report:
+    post:
+      operationId: report
+      security: [{node: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Report'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Ack'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: sandbox_session}
+    node: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: 错误
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, x-go-name: Code}
+        message: {type: string, x-go-name: Message}
+    Login:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, x-go-name: Username}
+        password: {type: string, x-go-name: Password}
+    User:
+      type: object
+      required: [id, username]
+      properties:
+        id: {type: string, x-go-name: ID}
+        username: {type: string, x-go-name: Username}
+    NewWorkspace:
+      type: object
+      required: [name, language]
+      properties:
+        name: {type: string, x-go-name: Name}
+        language: {type: string, x-go-name: Language}
+    SaveWorkspace:
+      type: object
+      required: [name, revision, files, entry]
+      properties:
+        name: {type: string, x-go-name: Name}
+        revision: {type: integer, format: int64, x-go-name: Revision}
+        files: {type: object, additionalProperties: {type: string}, x-go-name: Files}
+        entry: {type: string, x-go-name: Entry}
+    Workspace:
+      type: object
+      required: [id, name, language, revision, files, entry, updatedAt]
+      properties:
+        id: {type: string, x-go-name: ID}
+        name: {type: string, x-go-name: Name}
+        language: {type: string, x-go-name: Language}
+        revision: {type: integer, format: int64, x-go-name: Revision}
+        files: {type: object, additionalProperties: {type: string}, x-go-name: Files}
+        entry: {type: string, x-go-name: Entry}
+        updatedAt: {type: string, format: date-time, x-go-name: UpdatedAt}
+        lastStatus: {type: string, x-go-name: LastStatus, x-go-type-skip-optional-pointer: true}
+    Limits:
+      type: object
+      required: [seconds, memoryMiB, cpus, pids, diskMiB, outputBytes]
+      properties:
+        seconds: {type: integer, x-go-name: Seconds}
+        memoryMiB: {type: integer, x-go-name: MemoryMiB}
+        cpus: {type: integer, x-go-name: CPUs}
+        pids: {type: integer, x-go-name: Pids}
+        diskMiB: {type: integer, x-go-name: DiskMiB}
+        outputBytes: {type: integer, x-go-name: OutputBytes}
+    Template:
+      type: object
+      required: [language, version, image, network, limits]
+      properties:
+        language: {type: string, x-go-name: Language}
+        version: {type: string, x-go-name: Version}
+        image: {type: string, x-go-name: Image}
+        network: {type: string, x-go-name: Network}
+        limits: {$ref: '#/components/schemas/Limits'}
+    Submit:
+      type: object
+      required: [revision, entry, stdin]
+      properties:
+        revision: {type: integer, format: int64, x-go-name: Revision}
+        entry: {type: string, x-go-name: Entry}
+        stdin: {type: string, x-go-name: Stdin}
+    Snapshot:
+      type: object
+      required: [revision, files, entry, stdin, template]
+      properties:
+        revision: {type: integer, format: int64, x-go-name: Revision}
+        files: {type: object, additionalProperties: {type: string}, x-go-name: Files}
+        entry: {type: string, x-go-name: Entry}
+        stdin: {type: string, x-go-name: Stdin}
+        template: {$ref: '#/components/schemas/Template'}
+    Run:
+      type: object
+      required: [id, workspaceId, status, createdAt, cancelRequested, lastSeq, truncated, outputIncomplete, cleaned]
+      properties:
+        id: {type: string, x-go-name: ID}
+        workspaceId: {type: string, x-go-name: WorkspaceID}
+        status: {type: string, x-go-name: Status}
+        createdAt: {type: string, format: date-time, x-go-name: CreatedAt}
+        startedAt: {type: string, format: date-time, x-go-name: StartedAt}
+        finishedAt: {type: string, format: date-time, x-go-name: FinishedAt}
+        exitCode: {type: integer, x-go-name: ExitCode}
+        reason: {type: string, x-go-name: Reason, x-go-type-skip-optional-pointer: true}
+        cancelRequested: {type: boolean, x-go-name: CancelRequested}
+        lastSeq: {type: integer, format: int64, x-go-name: LastSeq}
+        truncated: {type: boolean, x-go-name: Truncated}
+        outputIncomplete: {type: boolean, x-go-name: OutputIncomplete}
+        retryOfRunId: {type: string, x-go-name: RetryOfRunID, x-go-type-skip-optional-pointer: true}
+        cleaned: {type: boolean, x-go-name: Cleaned}
+        snapshot: {$ref: '#/components/schemas/Snapshot'}
+        sandboxId: {type: string, x-go-name: SandboxID, x-go-type-skip-optional-pointer: true}
+    RunEvent:
+      type: object
+      required: [seq, type, data, createdAt]
+      properties:
+        seq: {type: integer, format: int64, x-go-name: Seq}
+        type: {type: string, x-go-name: Type}
+        data: {type: string, x-go-name: Data}
+        createdAt: {type: string, format: date-time, x-go-name: CreatedAt}
+    ClaimRequest:
+      type: object
+      required: [runnerId, capacity]
+      properties:
+        runnerId: {type: string, x-go-name: RunnerID}
+        capacity: {type: integer, x-go-name: Capacity}
+    Job:
+      type: object
+      required: [run, token, recovery]
+      properties:
+        run: {$ref: '#/components/schemas/Run'}
+        token: {type: string, x-go-name: Token}
+        recovery: {type: boolean, x-go-name: Recovery}
+    Report:
+      type: object
+      required: [runnerId, runId, token, action]
+      properties:
+        runnerId: {type: string, x-go-name: RunnerID}
+        runId: {type: string, x-go-name: RunID}
+        token: {type: string, x-go-name: Token}
+        action: {type: string, x-go-name: Action}
+        sandboxId: {type: string, x-go-name: SandboxID, x-go-type-skip-optional-pointer: true}
+        stream: {type: string, x-go-name: Stream, x-go-type-skip-optional-pointer: true}
+        data: {type: string, x-go-name: Data, x-go-type-skip-optional-pointer: true}
+        status: {type: string, x-go-name: Status, x-go-type-skip-optional-pointer: true}
+        reason: {type: string, x-go-name: Reason, x-go-type-skip-optional-pointer: true}
+        chunk: {type: integer, format: int64, x-go-name: Chunk, x-go-type-skip-optional-pointer: true}
+        exitCode: {type: integer, x-go-name: ExitCode}
+        truncated: {type: boolean, x-go-name: Truncated, x-go-type-skip-optional-pointer: true}
+        outputIncomplete: {type: boolean, x-go-name: OutputIncomplete, x-go-type-skip-optional-pointer: true}
+        startedAt: {type: string, format: date-time, x-go-name: StartedAt}
+        finishedAt: {type: string, format: date-time, x-go-name: FinishedAt}
+    Ack:
+      type: object
+      required: [cancelRequested, lastSeq]
+      properties:
+        cancelRequested: {type: boolean, x-go-name: CancelRequested}
+        lastSeq: {type: integer, format: int64, x-go-name: LastSeq}

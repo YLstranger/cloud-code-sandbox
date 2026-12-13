@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+bin/
+.local/
+*.exe
+*.log
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+*.tsbuildinfo
+.vite/
+.task/
+.DS_Store

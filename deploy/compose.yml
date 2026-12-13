@@ -1,0 +1,36 @@
+name: cloud-code-sandbox
+services:
+  postgres:
+    image: postgres:16.15-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sandbox
+      POSTGRES_DB: sandbox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run task env:init}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["sandbox-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sandbox -d sandbox"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  api:
+    profiles: [api]
+    build:
+      context: ../apps/server
+      dockerfile: ../../deploy/api.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      API_ADDR: 0.0.0.0:8080
+      DATABASE_URL: postgres://sandbox:${POSTGRES_PASSWORD}@postgres:5432/sandbox?sslmode=disable
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://127.0.0.1:5173}
+      RUNNER_ID: ${RUNNER_ID:-local-1}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:?run task env:init}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports: ["127.0.0.1:8080:8080"]
+volumes:
+  sandbox-db: {}

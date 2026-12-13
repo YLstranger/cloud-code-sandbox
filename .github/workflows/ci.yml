@@ -1,0 +1,55 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.15-bookworm
+        env:
+          POSTGRES_USER: sandbox
+          POSTGRES_DB: sandbox_test
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sandbox -d sandbox_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://sandbox:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/sandbox_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: apps/server/go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.20.0'
+          cache: pnpm
+      - run: go install github.com/go-task/task/v3/cmd/task@v3.55.0
+      - run: task setup
+      - run: task verify
+      - run: task integration
+      - run: cd apps/server && go test -race -timeout 120s ./...
+      - run: task build
+      - run: pnpm --filter @sandbox/web exec playwright install --with-deps chromium
+      - name: Browser tests on private temporary database
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          export RUNNER_TOKEN=$(openssl rand -hex 32)
+          export INITIAL_PASSWORD_1=$(openssl rand -hex 20)
+          export INITIAL_PASSWORD_2=$(openssl rand -hex 20)
+          export E2E_USER=alice E2E_PASSWORD="$INITIAL_PASSWORD_1"
+          bin/api migrate
+          bin/api init-users
+          bin/api &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl -fsS --retry 12 --retry-all-errors http://127.0.0.1:8080/health/ready
+          task e2e

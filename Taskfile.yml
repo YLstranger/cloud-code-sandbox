@@ -1,0 +1,116 @@
+version: '3'
+dotenv: ['.env']
+vars:
+  EXE: '{{if eq OS "windows"}}.exe{{end}}'
+  SERVER: apps/server
+
+tasks:
+  default:
+    cmds: [task --list]
+  setup:
+    desc: Install locked dependencies and local code generators
+    cmds:
+      - pnpm install --frozen-lockfile
+      - task: tools
+      - cd apps/server && go mod download
+  tools:
+    env:
+      GOBIN: '{{.ROOT_DIR}}/bin'
+    cmds:
+      - go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+      - go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+  env:init:
+    desc: Generate a new local .env without replacing an existing file
+    cmds: [node scripts/env.mjs]
+  db:up:
+    desc: Start local PostgreSQL only
+    cmds: [docker compose --env-file .env -f deploy/compose.yml up -d --wait postgres]
+  db:migrate:
+    desc: Apply embedded goose migrations
+    dir: apps/server
+    cmds: [go run ./cmd/api migrate]
+  users:init:
+    desc: Create alice and bob once
+    dir: apps/server
+    cmds: [go run ./cmd/api init-users]
+  dev:
+    desc: Start Web and API. Runner is deployed separately
+    deps: [dev:web, dev:api]
+  dev:web:
+    cmds: [pnpm --filter @sandbox/web dev]
+  dev:api:
+    dir: apps/server
+    cmds: [go run ./cmd/api]
+  build:
+    desc: Build Web and separate API and Runner binaries
+    cmds:
+      - cd apps/server && go build -trimpath -o ../../bin/api{{.EXE}} ./cmd/api
+      - cd apps/server && go build -trimpath -o ../../bin/runner{{.EXE}} ./cmd/runner
+      - pnpm --filter @sandbox/web build
+  fmt:
+    desc: Format source files
+    cmds:
+      - node scripts/fmt.mjs
+      - pnpm exec prettier --write apps/web/src apps/web/e2e packages/api-client/src/index.ts scripts/*.mjs
+  lint:
+    desc: Static and dependency checks
+    cmds:
+      - node scripts/check.mjs
+      - cd apps/server && go vet ./...
+      - pnpm --filter @sandbox/web lint
+      - pnpm --filter @sandbox/web typecheck
+      - pnpm exec prettier --check apps/web/src apps/web/e2e packages/api-client/src/index.ts scripts/*.mjs
+  generate:
+    desc: Regenerate Go, SQL and TypeScript client types
+    cmds: [node scripts/generate.mjs]
+  test:
+    desc: Go and frontend tests
+    cmds:
+      - cd apps/server && go test -timeout 120s ./...
+      - pnpm --filter @sandbox/web test
+  verify:
+    desc: Check generated sources, formats, types, dependency boundaries and tests
+    cmds:
+      - node scripts/generate.mjs --check
+      - task: lint
+      - task: test
+  integration:
+    desc: Test HTTP, SSE, leases and data isolation with real PostgreSQL
+    dir: apps/server
+    requires:
+      vars: [TEST_DATABASE_URL]
+    cmds: [go test -count=1 -timeout 120s -v -run TestPostgres ./internal/execution ./internal/platform/httpapi]
+  e2e:
+    desc: Playwright against a running test API
+    requires:
+      vars: [E2E_USER, E2E_PASSWORD]
+    cmds: [pnpm --filter @sandbox/web e2e]
+  images:
+    desc: Pull and inspect locked images on the trusted execution node
+    cmds: [bash scripts/images.sh]
+  runner:check:
+    desc: Require Linux, Docker, runsc, resource limits and working images
+    dir: apps/server
+    cmds: [go run ./cmd/runner check]
+  runner:start:
+    desc: Start the execution node with its own credentials
+    dir: apps/server
+    cmds: [go run ./cmd/runner]
+  runner:reap:
+    desc: Reconcile expired managed sandboxes only
+    dir: apps/server
+    cmds: [go run ./cmd/runner reap]
+  isolation:
+    desc: Dedicated Linux node only. Requires ISOLATION_NODE=1 and a test database
+    dir: apps/server
+    requires:
+      vars:
+        - name: ISOLATION_NODE
+          enum: ['1']
+        - TEST_DATABASE_URL
+    env:
+      SANDBOX_ISOLATION_TEST: '1'
+      SANDBOX_LIVE_TEST: '1'
+    cmds:
+      - go test -count=1 -v -timeout 180s -run TestRunsc ./internal/runtime
+      - go test -count=1 -v -timeout 240s -run TestLiveRunsc ./internal/platform/httpapi

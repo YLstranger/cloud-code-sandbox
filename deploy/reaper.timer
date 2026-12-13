@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Cloud Code Sandbox for orphaned instances
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1min
+AccuracySec=5s
+Unit=reaper.service
+
+[Install]
+WantedBy=timers.target
